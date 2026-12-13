@@ -4,6 +4,9 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "Log by plate number": "Registrar por número de placa",
+  "Plate": "Placa",
+  "Type 1, 2, 3 off the tower. The weight it selects is what gets logged.": "Digite 1, 2, 3 da coluna de pesos. O peso que ela seleciona é o que fica no registro.",
   "Have a look": "Dar uma olhada",
   "News about it lands in #announcements on the openGym Discord. Come say hi.": "As novidades chegam no #announcements do Discord do openGym. Passa lá e dá um oi.",
   "Join the Discord": "Entrar no Discord",
