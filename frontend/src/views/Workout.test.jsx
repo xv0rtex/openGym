@@ -4124,3 +4124,47 @@ describe('Start workout: other routines by folder', () => {
     expect([...container.querySelectorAll('.list .tt')].map(x => x.textContent)).toEqual(['Push', 'Pull'])
   })
 })
+
+// A machine stack typed as the pin's plate number (lib/dumbbells.js): the weight column takes
+// 1, 2, 3 off the tower, the set still stores the weight that plate selects, and the line under
+// the row says what that is. The weights here are a Marcy MWM-1005 chest press, in kg.
+describe('a stack logged by plate number', () => {
+  const PRESS = [14.1, 20, 25.9, 31.8, 37.7, 43.6, 49.5]
+  const CHEST = '0577'   // lever chest press
+  const withStack = (byPlate, sets = [{ w: 31.8, r: 10, done: false }]) => mount(
+    [{ id: CHEST, target: { mode: 'reps', reps: 10, weight: 31.8, bodyweight: false }, sets }],
+    0,
+    { stackWeights: { [CHEST]: { unit: 'kg', weights: PRESS, ...(byPlate ? { byPlate: true } : {}), _ts: 1 } } },
+  )
+  const weightField = () => container.querySelector('.setrow .stp.w input')
+  const press = async label => {
+    const control = container.querySelector('.setrow .stp.w')
+    const button = [...control.querySelectorAll('button[aria-label]')].find(b => stepName(b) === label)
+    expect(button).toBeTruthy()
+    await act(async () => { button.dispatchEvent(new dom.Event('click', { bubbles: true })) })
+    await rerender()
+  }
+
+  it('shows the plate number, not the weight, and says what it weighs under the row', async () => {
+    await withStack(true)
+    expect(weightField().value).toBe('4')
+    expect(container.querySelector('.setrow .stp.w').getAttribute('aria-label')).toContain('Plate')
+    expect(container.querySelector('.plateline').textContent).toContain('31.8')
+  })
+
+  it('steps a plate at a time and stores the weight that plate selects', async () => {
+    await withStack(true)
+    await press('Increase')
+    expect(mocks.S.active.entries[0].sets[0].w).toBe(37.7)
+    expect(weightField().value).toBe('5')
+    await press('Decrease')
+    expect(mocks.S.active.entries[0].sets[0].w).toBe(31.8)
+    expect(weightField().value).toBe('4')
+  })
+
+  it('leaves the column in weights when the switch is off', async () => {
+    await withStack(false)
+    expect(weightField().value).toBe('31.8')
+    expect(container.querySelector('.setrow .stp.w').getAttribute('aria-label')).toContain('Weight')
+  })
+})

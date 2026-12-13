@@ -85,7 +85,7 @@ import { setTagOf, setTagName } from './lib/set-tags.js'
 import { StrengthLevelBlock } from './components/StrengthLevel.jsx'
 import { exerciseHistory } from './lib/exercise-history.js'
 import { relativeSeries } from './lib/relative-strength.js'
-import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, dumbbellsOf, ownsDumbbells, withDumbbells, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackFromStep, stackCountTo, parseWeightList } from './lib/dumbbells.js'
+import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, dumbbellsOf, ownsDumbbells, withDumbbells, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackByPlate, withStackByPlate, stackFromStep, stackCountTo, parseWeightList } from './lib/dumbbells.js'
 import { nextStep } from './lib/weight-step.js'
 import { policyFor, profileRule, defaultIncrement, POLICIES_FOR, POLICY_NAME, POLICY_DESC, MAX_BW_SETS, MAX_TRIPLE_SETS, DENSITY_FLOOR, dupReps } from './lib/progression.js'
 import { normalizeRepRange } from './lib/rep-range.js'
@@ -1256,6 +1256,17 @@ function StackEditor({ ex }) {
         <Button onClick={fill} style={{ flex: '0 0 auto', width: 'auto' }}>{list.length ? t('Add these') : t('Fill in')}</Button>
       </div>
     </>
+    {/* With the list there, the sets can be typed as the pin's plate number (1, 2, 3 on the
+        tower) instead of the weight: a home gym's stations each weigh a plate differently, and
+        the chart that says so is on the machine, not in your head. The weight is what gets
+        logged either way, so history and the charts do not change. */}
+    {list.length > 0 && <div className="sect-b" style={{ marginBottom: 8 }}>
+      <Row icon="plate" iconTint="var(--indigo)" title={t('Log by plate number')}
+        subtitle={t('Type 1, 2, 3 off the tower. The weight it selects is what gets logged.')}>
+        <Switch checked={stackByPlate(st, ex.id)} aria-label={t('Log by plate number')}
+          onChange={v => update(s => { s.stackWeights = withStackByPlate(s, ex.id, v) })} />
+      </Row>
+    </div>}
     {list.length > 0 && <Button variant="danger" onClick={() => save([])} style={{ marginBottom: 8 }}>{t('Clear the list')}</Button>}
     <div style={{ height: 10 }} />
   </>

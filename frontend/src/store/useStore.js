@@ -211,7 +211,9 @@ export const DEF = {
   // absent or empty = no list, and dumbbell lifts step by their increment as before.
   dumbbells: {},
   // A machine's own weight stack, keyed by exercise id: { unit, weights: [5, 11.3, 18.1, …], _ts }
-  // (lib/dumbbells.js, issue #688). Absent or empty = the increment decides, as before.
+  // (lib/dumbbells.js, issue #688). Absent or empty = the increment decides, as before. With
+  // `byPlate: true` the sets of that exercise are typed as the pin's plate number (1, 2, 3 off
+  // the tower) and the weight it selects is what gets logged; the list is what counts them.
   stackWeights: {},
   // An exercise's own weight unit, keyed by exercise id: { unit: 'kg' | 'lb' | null, _ts }
   // (lib/ex-unit.js, issue #657). Shown and typed in that unit, still stored in the profile's.

@@ -80,7 +80,7 @@ import FocusView from './FocusView.jsx'
 import { startOrPreview } from '../components/StartSheets.jsx'
 import { isPaused, canPause, pauseWorkout, resumeWorkout } from '../lib/workout-pause.js'
 import { SeasonDeco } from '../components/Seasonal.jsx'
-import { entryDbLoad, bellsIn, ownedWeightsFor, stepOwned } from '../lib/dumbbells.js'
+import { entryDbLoad, bellsIn, ownedWeightsFor, ownedKindFor, stackByPlate, plateOf, weightAtPlate, stepOwned } from '../lib/dumbbells.js'
 import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets } from '../lib/gym-inventory.js'
 import { gymNoteFor } from '../lib/journal.js'
 import { exView, viewEntry, inEntryUnit, shownWeight } from '../lib/ex-unit.js'
@@ -474,8 +474,16 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // The weight column says what a dumbbell weight means when the exercise has said (#474): one
   // bell or both together. A one-arm exercise holds one bell, so its plain heading is already true.
   const bells = !bw && bellsIn(cfg) === 2 ? meaning : 'as'
-  const loadCol = { f: 'w', step: loadStep, dec: true, hd: bw ? t('Added ({0})', S.unit)
-    : bells === 'each' ? t('Each ({0})', S.unit) : bells === 'total' ? t('Both ({0})', S.unit) : t('Weight ({0})', S.unit) }
+  // Typed as the pin's plate number instead (the stack's by-plate switch): the column takes 1, 2,
+  // 3 off the tower and stores the weight that plate selects, so the machine's chart is read once,
+  // into the stack, and never again. The sets keep their weight, so history, 1RM and the charts
+  // are untouched; only what the column shows and takes changes.
+  const plateStack = owned && ownedKindFor(S, cfg) === 'stack' && stackByPlate(S, entry.id) ? owned : null
+  const loadCol = plateStack
+    ? { f: 'w', step: loadStep, dec: false, hd: t('Plate'),
+      view: v => plateOf(plateStack, v) ?? '', store: v => weightAtPlate(plateStack, v) ?? 0 }
+    : { f: 'w', step: loadStep, dec: true, hd: bw ? t('Added ({0})', S.unit)
+      : bells === 'each' ? t('Each ({0})', S.unit) : bells === 'total' ? t('Both ({0})', S.unit) : t('Weight ({0})', S.unit) }
   // The reps column is the total in every mode, unilateral included — the stepper walks in
   // twos there so the number you land on is one you can actually split evenly.
   const repCol = { f: 'r', step: repStep(cfg), dec: false, hd: t('Reps') }
@@ -556,8 +564,10 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   const plateLoading = mode === 'reps' && !editing
   const loadKind = plateLoading ? loadKindFor(S, cfg) : 'none'
   const base = baseWeightFor(S, entry.id)
-  const loadSeq = loadKind === 'none' ? [] : (() => {
-    const inv = inventoryFor(S)
+  // The same sequence of rows the load line reads, each with the weight it is at: the plates a
+  // weight makes, or, on a stack typed by plate number, the weight that plate is.
+  const rowSeq = loadKind === 'none' && !plateStack ? [] : (() => {
+    const inv = loadKind === 'none' ? null : inventoryFor(S)
     const out = []
     entry.sets.forEach((s, i) => {
       let w = s.w
@@ -566,8 +576,9 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
         if (L && R && L !== R) return
         w = L || R
       }
-      out.push({ key: String(i), load: rowLoad(loadKind, w, base, inv) })
-      dropsOf(s).forEach((d, di) => out.push({ key: i + ':d' + di, load: rowLoad(loadKind, d.w, base, inv) }))
+      const at = (key, weight) => out.push({ key, w: weight, load: inv ? rowLoad(loadKind, weight, base, inv) : null })
+      at(String(i), w)
+      dropsOf(s).forEach((d, di) => at(i + ':d' + di, d.w))
     })
     return out
   })()
@@ -581,13 +592,24 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // stack changes from the loaded row before it, so a run of equal weights shows its plates once.
   // What to strip and what to add rides along, except in the compact view.
   const loadLine = key => {
+    // Typed by plate number: the line says what that plate weighs, so the number going into the
+    // log is still in sight. Shown where it changes, the way the plate line below is.
+    if (plateStack) {
+      const at = rowSeq.findIndex(x => x.key === key)
+      const w = at >= 0 ? rowSeq[at].w : 0
+      if (!(w > 0)) return null
+      let p = at - 1
+      while (p >= 0 && !(rowSeq[p].w > 0)) p--
+      if (p >= 0 && rowSeq[p].w === w) return null
+      return <div className="plateline"><Icon name="plate" /><span>{fmtPlate(w) + ' ' + S.unit}</span></div>
+    }
     if (!isOn(S, 'plates')) return null   // Settings → Modules: Plates and warm-ups off
-    const at = loadSeq.findIndex(x => x.key === key)
-    const L = at >= 0 ? loadSeq[at].load : null
+    const at = rowSeq.findIndex(x => x.key === key)
+    const L = at >= 0 ? rowSeq[at].load : null
     if (!L) return null
     let p = at - 1
-    while (p >= 0 && !loadSeq[p].load) p--
-    const prev = p >= 0 ? loadSeq[p].load : null
+    while (p >= 0 && !rowSeq[p].load) p--
+    const prev = p >= 0 ? rowSeq[p].load : null
     if (prev && sameLoad(prev, L)) return null
     // "+" between plates: "45 + 5 per side" reads as a sum, a dot did not (Boris, 2026-09-13).
     // The first line names the bar it counts with (lib/plate-text.js).

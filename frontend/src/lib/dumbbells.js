@@ -262,11 +262,58 @@ const LB_KG = 0.45359237
 
 /**
  * S.stackWeights with this exercise's list set to `weights` in the profile's unit, stamped. An
- * empty list is "no stack" again, kept as a stamped entry so the clear wins a sync too.
+ * empty list is "no stack" again, kept as a stamped entry so the clear wins a sync too. The
+ * by-plate switch rides along with the list, since without one there is nothing to count.
  */
 export function withStack(S, exId, weights, now = Date.now()) {
   const ws = cleanWeights(weights)
-  return { ...(isMap(S?.stackWeights) ? S.stackWeights : {}), [exId]: ws.length ? { unit: unitOf(S), weights: ws, _ts: now } : { _ts: now } }
+  const prev = isMap(S?.stackWeights) ? S.stackWeights[exId] : null
+  const keep = ws.length && isMap(prev) && prev.byPlate === true ? { byPlate: true } : {}
+  return { ...(isMap(S?.stackWeights) ? S.stackWeights : {}), [exId]: ws.length ? { ...keep, unit: unitOf(S), weights: ws, _ts: now } : { _ts: now } }
+}
+
+// ---- typing the pin's plate number instead of the weight ---------------------------------------
+// A home gym's own stack is numbered 1, 2, 3 on the tower and the plate number is what you set;
+// what each one weighs lives in the machine's manual, and differs per station (a Marcy MWM-1005
+// plate 5 is 37.7 kg on the chest press and 31.4 kg on a pulley). With the stack listed, the
+// weight column can take that number and store the weight it selects, so nothing is looked up.
+
+/** Whether this exercise's sets are typed as a plate number. Needs a stack to count. */
+export function stackByPlate(S, exId) {
+  const e = isMap(S?.stackWeights) ? S.stackWeights[exId] : null
+  return isMap(e) && e.byPlate === true && cleanWeights(e.weights).length > 0
+}
+
+/** S.stackWeights with this exercise's by-plate switch set, stamped; the list is left alone. */
+export function withStackByPlate(S, exId, on, now = Date.now()) {
+  const map = isMap(S?.stackWeights) ? S.stackWeights : {}
+  const e = isMap(map[exId]) ? map[exId] : {}
+  return { ...map, [exId]: { ...e, byPlate: !!on, _ts: now } }
+}
+
+/**
+ * Which plate of `stack` a weight is, counting the lightest as 1: the nearest listed weight, so a
+ * load that came from somewhere else (an imported workout, a changed stack) still reads as a pin
+ * position. null when there is no list or no weight yet.
+ */
+export function plateOf(stack, w) {
+  const ws = cleanWeights(stack)
+  const n = Number(w)
+  if (!ws.length || !(n > 0)) return null
+  let at = 0
+  for (let i = 1; i < ws.length; i++) if (Math.abs(ws[i] - n) < Math.abs(ws[at] - n)) at = i
+  return at + 1
+}
+
+/**
+ * What plate number `n` weighs on `stack`. Below the first plate is the first, above the last is
+ * the last, so holding + or − stops at the ends of the tower instead of running off it.
+ */
+export function weightAtPlate(stack, n) {
+  const ws = cleanWeights(stack)
+  const i = Math.round(Number(n))
+  if (!ws.length || !(i >= 1)) return null
+  return ws[Math.min(i, ws.length) - 1]
 }
 
 /** An even stack for the quick fill: `count` weights from `first` (or `step` when 0) up by `step`. */

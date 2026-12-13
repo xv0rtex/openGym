@@ -250,3 +250,57 @@ describe('the no-dumbbells switch', () => {
     expect(mergeStates(on, off).dumbbells.kg.weights).toEqual([10])
   })
 })
+
+// Typing the pin's plate number (a home gym's tower is numbered, its weights live in the manual).
+describe('plate numbers on a machine stack', () => {
+  // A Marcy MWM-1005 chest press and its low pulley: the same plate 5 is not the same weight.
+  const PRESS = [14.1, 20, 25.9, 31.8, 37.7, 43.6, 49.5]
+  const PULLEY = [13.4, 17.9, 22.4, 26.9, 31.4, 35.9, 40.4]
+
+  it('counts a weight as its plate and reads a plate back as its weight', async () => {
+    const { plateOf, weightAtPlate } = await import('./dumbbells.js')
+    expect(plateOf(PRESS, 37.7)).toBe(5)
+    expect(weightAtPlate(PRESS, 5)).toBe(37.7)
+    expect(plateOf(PULLEY, 31.4)).toBe(5)
+    expect(weightAtPlate(PULLEY, 5)).toBe(31.4)
+    // A weight from somewhere else still reads as the pin position nearest it.
+    expect(plateOf(PRESS, 38)).toBe(5)
+    expect(plateOf(PRESS, 19.5)).toBe(2)
+    // Nothing logged yet, or no list, is no plate.
+    expect(plateOf(PRESS, 0)).toBe(null)
+    expect(plateOf([], 20)).toBe(null)
+    expect(weightAtPlate([], 3)).toBe(null)
+  })
+
+  it('stops at the ends of the tower instead of running off it', async () => {
+    const { weightAtPlate } = await import('./dumbbells.js')
+    expect(weightAtPlate(PRESS, 99)).toBe(49.5)
+    expect(weightAtPlate(PRESS, 1)).toBe(14.1)
+    expect(weightAtPlate(PRESS, 0)).toBe(null)
+  })
+
+  it('switches by plate on, keeps it over an edit of the list, and drops it with the list', async () => {
+    const { stackByPlate, withStackByPlate, withStack } = await import('./dumbbells.js')
+    const S = { unit: 'kg', stackWeights: { '0596': { unit: 'kg', weights: PRESS, _ts: 1 } } }
+    expect(stackByPlate(S, '0596')).toBe(false)
+    const on = { ...S, stackWeights: withStackByPlate(S, '0596', true, 5) }
+    expect(stackByPlate(on, '0596')).toBe(true)
+    expect(on.stackWeights['0596'].weights).toEqual(PRESS)
+    // Editing the stack keeps the switch; clearing it leaves nothing to count.
+    const edited = { ...on, stackWeights: withStack(on, '0596', [...PRESS, 55.4], 7) }
+    expect(stackByPlate(edited, '0596')).toBe(true)
+    const cleared = { ...on, stackWeights: withStack(on, '0596', [], 9) }
+    expect(cleared.stackWeights['0596']).toEqual({ _ts: 9 })
+    expect(stackByPlate(cleared, '0596')).toBe(false)
+  })
+
+  it('is a stamped per-exercise key, so the last flip wins a sync', async () => {
+    const { stackByPlate, withStackByPlate } = await import('./dumbbells.js')
+    const { mergeStates } = await import('./sync-merge.js')
+    const S = { unit: 'kg', stackWeights: { '0596': { unit: 'kg', weights: PRESS, _ts: 1 } } }
+    const on = { ...S, stackWeights: withStackByPlate(S, '0596', true, 5), _ts: 5 }
+    const off = { ...S, stackWeights: withStackByPlate(S, '0596', false, 9), _ts: 9 }
+    expect(stackByPlate(mergeStates(on, off), '0596')).toBe(false)
+    expect(stackByPlate(mergeStates(off, on), '0596')).toBe(false)
+  })
+})

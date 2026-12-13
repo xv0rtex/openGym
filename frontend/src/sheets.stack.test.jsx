@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { useStore, DEF } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { barWeightSheet } from './sheets.jsx'
+import { stackByPlate } from './lib/dumbbells.js'
 
 const FLY = '0596'      // lever seated fly
 const SQUAT = '0043'    // barbell
@@ -87,5 +88,36 @@ describe('weight stack editor', () => {
     expect(mountTopSheet().textContent).not.toContain('Weight stack')
     act(() => barWeightSheet(DIP, { id: DIP }))
     expect(mountTopSheet().textContent).not.toContain('Weight stack')
+  })
+})
+
+// Typing the pin's plate number instead of the weight: the switch only makes sense with a list.
+describe('logging a stack by plate number', () => {
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    useUI.setState({ sheets: [], toasts: [] })
+    useStore.setState({ S: { ...JSON.parse(JSON.stringify(DEF)), unit: 'kg' }, user: null })
+    document.body.innerHTML = ''
+  })
+  afterEach(() => { act(() => { mounted.splice(0).forEach(root => root.unmount()) }) })
+
+  it('is offered once a stack is listed, and flips the exercise over to plate numbers', () => {
+    act(() => barWeightSheet(FLY, { id: FLY }))
+    let host = mountTopSheet()
+    // Nothing to count yet, so the switch stays away.
+    expect(host.textContent).not.toContain('Log by plate number')
+    type(field(host, 'Weight stack: First (kg)'), '6.8')
+    type(field(host, 'Weight stack: Step (kg)'), '2.2')
+    type(field(host, 'Weight stack: Up to (kg)'), '15.6')
+    act(() => button(host, 'Fill in').click())
+    expect(S().stackWeights[FLY].weights).toEqual([6.8, 9, 11.2, 13.4, 15.6])
+    act(() => { mounted.splice(0).forEach(root => root.unmount()) })
+    host = mountTopSheet()
+    expect(host.textContent).toContain('Log by plate number')
+    const sw = host.querySelector('[aria-label="Log by plate number"]')
+    expect(stackByPlate(S(), FLY)).toBe(false)
+    act(() => sw.click())
+    expect(stackByPlate(S(), FLY)).toBe(true)
+    expect(S().stackWeights[FLY].weights).toEqual([6.8, 9, 11.2, 13.4, 15.6])
   })
 })
